@@ -11,7 +11,7 @@ I built this for my sister to study on her phone. Because she applied for U.S. c
 
 | Study (Flashcards) | Practice Test |
 | :---: | :---: |
-| <img src="study.png" alt="Study flashcards view" width="320" /> | <img src="test.png" alt="Practice test view" width="320" /> |
+| <img src="Study.png" alt="Study flashcards view" width="320" /> | <img src="Test.png" alt="Practice test view" width="320" /> |
 
 ## Features
 - **All 100 Official 2008 Questions:** Sourced from the official USCIS 2008 Civics Test study materials, with New York State officials (Governor, U.S. Senators, State Capital) pre-filled.
