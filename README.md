@@ -2,7 +2,7 @@
 
 A lightweight, mobile-first flashcard and practice test web app for the **2008 USCIS Civics Exam (100 questions)**, localized for **New York State**.
 
-> **Live Demo:** *(Add your Netlify URL here)*
+> **Live Demo: https://2008civicstest.netlify.app/
 
 ## Why I Built This
 I built this for my sister to study on her phone. Because she applied for U.S. citizenship before the new exam mandate kicked in, she needed to study for the **2008 version** of the civics test — and most modern study sites had already moved on to the newer exam. Rather than settling for clunky PDFs, I built a fast, distraction-free study app tailored to her.
