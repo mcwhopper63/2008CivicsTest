@@ -1,11 +1,17 @@
 (() => {
   const STORAGE_KEY = "civics2008_progress_v1";
+  const AUTOREAD_KEY = "civics2008_autoread_v1";
   const QUESTIONS = window.CIVICS_QUESTIONS || [];
   const TEST_LENGTH = 10;
   const PASS_SCORE = 6;
 
   // ==================== STATE ====================
+  let currentView = "study";
   let progress = loadProgress(); // { [id]: "know" | "learning" }
+  let autoRead = loadAutoRead();
+  const audioPlayer = new Audio();
+  let audioRequestId = 0;
+  let activeAudioKey = null; // e.g., "q1" or "a1" while playing
   let activeFilter = "all"; // "all" | "learning" | "know" | "unstudied"
   let deck = []; // array of question objects
   let deckIndex = 0;
@@ -52,6 +58,9 @@
   const btnPrev = document.getElementById("btn-prev");
   const btnShuffle = document.getElementById("btn-shuffle");
   const btnReset = document.getElementById("btn-reset");
+  const btnSpeakFront = document.getElementById("btn-speak-front");
+  const btnSpeakBack = document.getElementById("btn-speak-back");
+  const toggleAutoRead = document.getElementById("toggle-autoread");
 
   // Test DOM
   const testActive = document.getElementById("test-active");
@@ -80,7 +89,8 @@
   function loadProgress() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch {
       return {};
     }
@@ -93,6 +103,67 @@
       // ignore storage quota errors
     }
   }
+
+  function loadAutoRead() {
+    try {
+      return localStorage.getItem(AUTOREAD_KEY) === "true";
+    } catch {
+      return false;
+    }
+  }
+
+  function saveAutoRead(val) {
+    try {
+      localStorage.setItem(AUTOREAD_KEY, String(val));
+    } catch {
+      // ignore
+    }
+  }
+
+  // ==================== AUDIO ====================
+  function clearSpeakingState() {
+    activeAudioKey = null;
+    btnSpeakFront.classList.remove("speaking");
+    btnSpeakBack.classList.remove("speaking");
+  }
+
+  function stopAudio() {
+    audioRequestId++;
+    audioPlayer.pause();
+    if (audioPlayer.readyState > 0) {
+      audioPlayer.currentTime = 0;
+    }
+    clearSpeakingState();
+  }
+
+  function playCurrentAudio(side, toggleIfPlaying = false) {
+    if (deck.length === 0) return;
+    const q = deck[deckIndex];
+    const key = `${side}${q.id}`;
+
+    // Allow tapping an active Listen button again to silence it
+    if (toggleIfPlaying && activeAudioKey === key && !audioPlayer.paused) {
+      stopAudio();
+      return;
+    }
+
+    stopAudio();
+    const reqId = ++audioRequestId;
+    activeAudioKey = key;
+
+    const targetBtn = side === "a" ? btnSpeakBack : btnSpeakFront;
+    targetBtn.classList.add("speaking");
+    audioPlayer.src = `audio/${key}.mp3`;
+    audioPlayer.play().catch(() => {
+      // Ignore stale AbortErrors from superseded play() calls
+      if (reqId === audioRequestId) {
+        clearSpeakingState();
+      }
+    });
+  }
+
+  audioPlayer.addEventListener("ended", clearSpeakingState);
+  audioPlayer.addEventListener("error", clearSpeakingState);
 
   // ==================== HELPERS ====================
   function shuffleArray(arr) {
@@ -109,7 +180,19 @@
   }
 
   // ==================== NAVIGATION ====================
-  function switchView(view) {
+  function switchView(view, skipTestConfirm = false) {
+    if (view === currentView) return;
+
+    // Confirm before abandoning an in-progress practice test
+    const isTestInProgress =
+      currentView === "test" &&
+      !testActive.classList.contains("hidden") &&
+      testAnsweredCount > 0;
+    if (!skipTestConfirm && isTestInProgress) {
+      if (!confirm("End this practice test early?")) return;
+    }
+
+    currentView = view;
     const isStudy = view === "study";
     tabStudy.classList.toggle("active", isStudy);
     tabStudy.setAttribute("aria-selected", String(isStudy));
@@ -120,8 +203,15 @@
     viewTest.classList.toggle("active", !isStudy);
 
     if (isStudy) {
-      rebuildDeck(false);
+      // Refresh counts & current card without reshuffling her active deck
+      updateCounts();
+      if (activeFilter !== "all") {
+        rebuildDeck(false);
+      } else {
+        renderCard(false);
+      }
     } else {
+      stopAudio();
       startNewTest();
     }
   }
@@ -184,7 +274,8 @@
     renderCard();
   }
 
-  function renderCard() {
+  function renderCard(triggerAutoRead = false) {
+    stopAudio();
     // Reset flip instantly so the next card's answer never flashes during transition
     flashcard.style.transition = "none";
     flashcard.classList.remove("flipped");
@@ -233,11 +324,20 @@
     } else {
       cardStatusTag.textContent = "";
     }
+
+    if (triggerAutoRead && autoRead) {
+      playCurrentAudio("q");
+    }
   }
 
   function flipCard() {
     if (deck.length === 0) return;
-    flashcard.classList.toggle("flipped");
+    const isNowFlipped = flashcard.classList.toggle("flipped");
+    if (autoRead) {
+      playCurrentAudio(isNowFlipped ? "a" : "q");
+    } else {
+      stopAudio();
+    }
   }
 
   function markCurrent(status) {
@@ -258,29 +358,53 @@
     }
 
     updateDeckStatusText();
-    renderCard();
+    renderCard(true);
   }
 
   function goPrevious() {
     if (deck.length === 0) return;
-    if (historyStack.length > 0) {
+    while (historyStack.length > 0) {
       const prevId = historyStack.pop();
       const idx = deck.findIndex((q) => q.id === prevId);
       if (idx !== -1) {
         deckIndex = idx;
-        renderCard();
+        renderCard(true);
         return;
       }
     }
     deckIndex = (deckIndex - 1 + deck.length) % deck.length;
-    renderCard();
+    renderCard(true);
   }
 
   // Study Event Listeners
+  btnSpeakFront.addEventListener("click", (e) => {
+    e.stopPropagation();
+    playCurrentAudio("q", true);
+  });
+
+  btnSpeakBack.addEventListener("click", (e) => {
+    e.stopPropagation();
+    playCurrentAudio("a", true);
+  });
+
+  toggleAutoRead.checked = autoRead;
+  toggleAutoRead.addEventListener("change", () => {
+    autoRead = toggleAutoRead.checked;
+    saveAutoRead(autoRead);
+    if (autoRead && deck.length > 0) {
+      const side = flashcard.classList.contains("flipped") ? "a" : "q";
+      playCurrentAudio(side);
+    } else {
+      stopAudio();
+    }
+  });
+
   flashcard.addEventListener("click", flipCard);
   flashcard.addEventListener("keydown", (e) => {
+    if (e.target.closest("button")) return;
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
+      e.stopPropagation();
       flipCard();
     }
   });
@@ -291,6 +415,7 @@
 
   btnShuffle.addEventListener("click", () => {
     isShuffled = !isShuffled;
+    historyStack = [];
     btnShuffle.textContent = isShuffled ? "Unshuffle" : "Shuffle";
     rebuildDeck(true);
   });
@@ -308,24 +433,27 @@
     pill.addEventListener("click", () => {
       const target = pill.dataset.filter;
       activeFilter = activeFilter === target ? "all" : target;
+      historyStack = [];
       rebuildDeck(true);
     });
   });
 
   btnShowAll.addEventListener("click", () => {
     activeFilter = "all";
+    historyStack = [];
     rebuildDeck(true);
   });
 
   btnEmptyAll.addEventListener("click", () => {
     activeFilter = "all";
+    historyStack = [];
     rebuildDeck(true);
   });
 
   // Keyboard shortcuts on desktop when Study view is active
   document.addEventListener("keydown", (e) => {
     if (!viewStudy.classList.contains("active")) return;
-    if (e.target.tagName === "BUTTON") return;
+    if (e.target.closest("button, input, label, a")) return;
     if (e.key === "ArrowLeft") markCurrent("learning");
     else if (e.key === "ArrowRight") markCurrent("know");
     else if (e.key === " ") {
@@ -450,7 +578,6 @@
   });
 
   btnEndTest.addEventListener("click", () => {
-    if (testAnsweredCount > 0 && !confirm("End this practice test early?")) return;
     switchView("study");
   });
 

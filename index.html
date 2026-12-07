@@ -43,8 +43,14 @@
       </div>
 
       <div class="filter-meta">
-        <span id="deck-status">Showing all 100 questions</span>
-        <button id="btn-show-all" class="link-btn hidden">Show All</button>
+        <div class="filter-meta-left">
+          <span id="deck-status">Showing all 100 questions</span>
+          <button id="btn-show-all" class="link-btn hidden">Show All</button>
+        </div>
+        <label class="autoread-toggle" for="toggle-autoread">
+          <input type="checkbox" id="toggle-autoread" />
+          <span>Auto-read</span>
+        </label>
       </div>
 
       <!-- Flashcard -->
@@ -59,7 +65,10 @@
               <p class="card-question" id="card-question">Loading...</p>
             </div>
             <div class="card-footer">
-              <span class="card-status-tag" id="card-status-tag"></span>
+              <div class="card-footer-left">
+                <button type="button" id="btn-speak-front" class="speak-btn" aria-label="Listen to question">🔊 Listen</button>
+                <span class="card-status-tag" id="card-status-tag"></span>
+              </div>
               <span class="flip-hint">Tap to flip</span>
             </div>
           </div>
@@ -73,6 +82,7 @@
               <ul class="answer-list" id="card-answers"></ul>
             </div>
             <div class="card-footer">
+              <button type="button" id="btn-speak-back" class="speak-btn" aria-label="Listen to answer">🔊 Listen</button>
               <span class="flip-hint">Tap to see question</span>
             </div>
           </div>
